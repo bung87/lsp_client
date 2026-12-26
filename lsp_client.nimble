@@ -16,5 +16,5 @@ requires "https://github.com/glassesneo/OOlib"
 requires "chronos"
 requires "ast_pattern_matching"
 
-before test:
-    requires "https://github.com/bung87/nimlsp#devel"
+dev:
+    requires "nimlsp"

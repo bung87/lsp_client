@@ -73,7 +73,6 @@ proc shutdown*[E](self: LspClient[E]): Future[ResponseMessage] {.async.} =
    It asks the server to shut down, but to not exit
    (otherwise the response might not be delivered correctly to the client)
   ]#
-  self.lspEndpoint.stopProcess()
   let resp = await self.lspEndpoint.callMethod("shutdown")
   return ResponseMessage(resp.parseJson)
 
@@ -84,11 +83,10 @@ proc exit*[E](self: LspClient[E]): Future[int] {.async.} =
   The server should exit with success code 0 if the shutdown request has been received before;
   otherwise with error code 1.
   ]#
-  # send shutdown notification then server exit with 0
+  # send exit notification then server exit with 0
   await self.lspEndpoint.sendNotification("exit")
-  while self.lspEndpoint.exitCode != 259:
-    result = self.lspEndpoint.exitCode
-    break
+  result = await self.lspEndpoint.waitExitCode(2000)
+  self.lspEndpoint.stopProcess()
 
 
 proc didOpen*[E](self: LspClient[E], textDocument: TextDocumentItem): Future[void]{.async.} =

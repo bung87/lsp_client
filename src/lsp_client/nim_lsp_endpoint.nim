@@ -1,7 +1,7 @@
 import ./lsp_types
 import chronos, chronos/asyncproc, chronos/streams/asyncstream, os, strutils, parseutils
 import nim_jsonrpc_protocol
-from osproc import execCmd
+from osproc import execProcess, ProcessOption
 import json
 import oolib
 
@@ -9,6 +9,28 @@ proc skipWhitespace(x: string, pos: int): int =
   result = pos
   while result < x.len and x[result] in Whitespace:
     inc result
+
+proc findNimSourceDir(): string =
+  let envPath = getEnv("NIM_PATH")
+  if envPath.len > 0 and fileExists(envPath / "config" / "nim.cfg"):
+    return envPath
+  let nimExe = findExe("nim")
+  if nimExe.len > 0:
+    let parent = nimExe.parentDir.parentDir
+    if fileExists(parent / "config" / "nim.cfg"):
+      return parent
+  if nimExe.len > 0:
+    let verOut = execProcess(nimExe, args = ["--version"], options = {poUsePath})
+    let marker = "Version "
+    let idx = strutils.find(verOut, marker)
+    if idx != -1:
+      let start = idx + marker.len
+      var stop = start
+      while stop < verOut.len and verOut[stop] notin Whitespace:
+        inc stop
+      let candidate = getHomeDir() / ".choosenim" / "toolchains" / ("nim-" & verOut[start ..< stop])
+      if fileExists(candidate / "config" / "nim.cfg"):
+        return candidate
 
 class pub LspNimEndpoint:
   var
@@ -31,17 +53,17 @@ class pub LspNimEndpoint:
     self.err = self.process.stderrStream()
 
   proc startProcess*() {.async.} =
+    let nimDir = findNimSourceDir()
+    let args = if nimDir.len > 0: @[nimDir] else: newSeq[string]()
     let process = await startProcess(
       findExe("nimlsp"),
+      arguments = args,
       options = {},
       stdoutHandle = AsyncProcess.Pipe,
       stderrHandle = AsyncProcess.Pipe,
       stdinHandle = AsyncProcess.Pipe,
     )
     self.setProcess(process)
-
-  proc stopProcess*() =
-    discard
 
   proc getId*(): int =
     self.id
@@ -50,11 +72,24 @@ class pub LspNimEndpoint:
     inc self.id
 
   proc exitCode*(): int =
-    let result = self.process.peekExitCode()
-    if result.isOk():
-      result.get()
+    let code = self.process.peekExitCode()
+    if code.isOk():
+      code.get()
     else:
       -1
+
+  proc stopProcess*() =
+    if not self.process.isNil and self.exitCode == -1:
+      discard self.process.kill()
+
+  proc waitExitCode*(timeoutMs: int): Future[int] {.async.} =
+    let deadline = Moment.now() + milliseconds(timeoutMs)
+    while Moment.now() < deadline:
+      let code = self.exitCode
+      if code != -1:
+        return code
+      await sleepAsync(milliseconds(20))
+    result = self.exitCode
 
   proc write*(p: pointer, len: int): Future[int] {.async.} =
     await self.output.write(p, len)
@@ -78,6 +113,8 @@ class pub LspNimEndpoint:
       if ln.len != 0:
         let sep = ln.find(':')
         if sep == -1:
+          headerStarted = false
+          contentLen = -1
           continue
 
         let valueStart = ln.skipWhitespace(sep + 1)
@@ -95,10 +132,14 @@ class pub LspNimEndpoint:
           continue
         headerStarted = true
       elif not headerStarted:
+        if self.input.atEof():
+          raise newException(IOError, "nimlsp closed stdout unexpectedly")
         continue
       else:
         if contentLen != -1:
           let data = await self.input.read(contentLen)
+          if data.len != contentLen:
+            raise newException(IOError, "nimlsp closed stdout mid-message")
           result = ""
           for b in data:
             result.add(char(b))
@@ -107,22 +148,24 @@ class pub LspNimEndpoint:
             stderr.write("\n")
           return result
         else:
-          raise newException(MalformedFrame, "missing Content-Length header")
+          raise newException(IOError, "missing Content-Length header")
 
   proc send*(str: string): Future[void] {.async.} =
     var msg: string = "Content-Type: application/vscode-jsonrpc; charset=utf-8\r\n"
     msg = msg & "Content-Length: " & $str.len & "\r\n\r\n" & str
 
     await self.output.write(msg)
-    await self.output.finish()
 
-  proc roundtrip*(str: string): Future[string] {.async.} =
-    var msg: string = "Content-Type: application/vscode-jsonrpc; charset=utf-8\r\n"
-    msg = msg & "Content-Length: " & $str.len & "\r\n\r\n" & str
-
-    await self.output.write(msg)
-    await self.output.finish()
-    result = await self.readMessage()
+  proc roundtrip*(str: string, expectedId = -1): Future[string] {.async.} =
+    await self.send(str)
+    while true:
+      let msg = await self.readMessage()
+      if expectedId == -1:
+        return msg
+      let node = parseJson(msg)
+      if node.kind == JObject and node.hasKey("id") and node["id"].kind == JInt and
+          node["id"].getInt() == expectedId:
+        return msg
 
   proc sendNotification*(`method`: string): Future[void] {.async.} =
     let jo = initGRequest(`method` = `method`)
@@ -139,11 +182,11 @@ class pub LspNimEndpoint:
     self.incId()
     let jo = initGRequest(id = id, `method` = `method`)
     let str = $ %jo
-    result = await self.roundtrip(str)
+    result = await self.roundtrip(str, id)
 
   proc callMethod*[T](`method`: string, params: T): Future[string] {.async.} =
     let id = self.getId()
     self.incId()
     let jo = initGRequest(id = id, `method` = `method`, params = cast[JsonNode](params))
     let str = $ %jo
-    result = await self.roundtrip(str)
+    result = await self.roundtrip(str, id)

@@ -1,5 +1,5 @@
-import src/lsp_client/messageenums
-import src/lsp_client/jsonschema
+import lsp_client/messageenums
+import lsp_client/jsonschema
 
 jsonSchema:
   TestSymbolKind:

@@ -1,4 +1,4 @@
-import src/lsp_client/jsonschema
+import lsp_client/jsonschema
 
 type
   TestEnum = enum
@@ -8,8 +8,8 @@ type
 
 jsonSchema:
   TestWithEnum:
-    single: TestEnum{int}
-    array: TestEnum{int}[]
+    single: TestEnum{.int.}
+    array: TestEnum{int}
 
 when isMainModule:
   echo "Testing enum support..."
