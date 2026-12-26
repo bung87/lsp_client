@@ -23,7 +23,7 @@ let resp = waitFor client.initialize(
       initializationOptions = some(create(ClientInfo, name = "moe", version = some("0.2.0"))),
       processId = getCurrentProcessId(),
       rootPath = none(string),
-      rootUri = "file://" & currentSourcePath,
+      rootUri = pathToUri(getCurrentDir()),
       capabilities = caps,
   trace = none(string),
   workspaceFolders = none(seq[WorkspaceFolder]))

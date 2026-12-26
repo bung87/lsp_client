@@ -31,9 +31,9 @@ proc setupLspClient(): Future[LspTestContext] {.async.} =
   let client = newLspClient(endPoint)
   
   # Create URIs for test files
-  let mainUri = "file://" &  MAIN_FILE_PATH
-  let typesUri = "file://" &  TYPES_FILE_PATH
-  let utilsUri = "file://" &  UTILS_FILE_PATH
+  let mainUri = pathToUri(MAIN_FILE_PATH)
+  let typesUri = pathToUri(TYPES_FILE_PATH)
+  let utilsUri = pathToUri(UTILS_FILE_PATH)
   
   echo &"Main file URI: {mainUri}"
   echo &"Types file URI: {typesUri}"
@@ -61,7 +61,7 @@ proc initializeLsp(ctx: LspTestContext) {.async.} =
     initializationOptions = none(JsonNode),
     processId = getCurrentProcessId(),
     rootPath = none(string),
-    rootUri = "file://" & getCurrentDir() / TEST_PROJECT_DIR,
+    rootUri = pathToUri(getCurrentDir() / TEST_PROJECT_DIR),
     capabilities = caps,
     trace = none(string),
     workspaceFolders = none(seq[WorkspaceFolder])

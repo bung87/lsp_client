@@ -24,8 +24,8 @@ proc runSimpleLspTest() {.async.} =
   let endPoint = LspNimEndpoint.new()
   let client = newLspClient(endPoint)
   
-  let mainUri = "file://" & MAIN_FILE_PATH
-  let typesUri = "file://" & TYPES_FILE_PATH
+  let mainUri = pathToUri(MAIN_FILE_PATH)
+  let typesUri = pathToUri(TYPES_FILE_PATH)
   
   echo &"Testing with files:"
   echo &"  Main: {mainUri}"
@@ -45,7 +45,7 @@ proc runSimpleLspTest() {.async.} =
       initializationOptions = none(JsonNode),
       processId = getCurrentProcessId(),
       rootPath = none(string),
-      rootUri = "file://" & TEST_PROJECT_DIR,
+      rootUri = pathToUri(TEST_PROJECT_DIR),
       capabilities = caps,
       trace = none(string),
       workspaceFolders = none(seq[WorkspaceFolder])

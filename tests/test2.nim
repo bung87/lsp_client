@@ -23,7 +23,7 @@ let resp = waitFor client.initialize(
       initializationOptions = some(create(ClientInfo, name = "moe", version = some("0.2.0"))),
       processId = getCurrentProcessId(),
       rootPath = none(string),
-      rootUri = "file://" & currentSourcePath,
+      rootUri = pathToUri(getCurrentDir()),
       capabilities = caps,
   trace = none(string),
   workspaceFolders = none(seq[WorkspaceFolder]))
@@ -31,11 +31,10 @@ echo "initialize:\n"
 waitFor client.initialized()
 echo "initialized:\n"
 const currentSource = staticRead(currentSourcepath)
-const uri = "file://" & currentSourcePath
+let uri = pathToUri(currentSourcePath)
 let current = TextDocumentItem.create(uri = uri, languageId = "nim", version = 1, text = currentSource)
 waitFor client.didOpen(current)
-let symbolResp = waitFor client.documentSymbol(textDocument = TextDocumentIdentifier.create(uri = "file://" &
-    currentSourcePath))
+let symbolResp = waitFor client.documentSymbol(textDocument = TextDocumentIdentifier.create(uri = uri))
 
 echo symbolResp.JsonNode
 

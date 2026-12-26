@@ -4,6 +4,8 @@ import lsp_client/client_capabilities
 import options
 import json
 import chronos
+import os
+import strutils
 
 export lsp_types
 export messages
@@ -11,6 +13,25 @@ export client_capabilities
 # type TraceValue = enum
 #   off="off",messages="messages",verbose="verbose"
 type TraceValue* = string
+
+proc pathToUri*(path: string): string =
+  let absPath = absolutePath(path)
+  result = "file://"
+  when defined(windows):
+    result.add '/'
+  for c in absPath:
+    case c
+    of 'a'..'z', 'A'..'Z', '0'..'9', '-', '.', '_', '~', '/':
+      result.add c
+    of '\\':
+      when defined(windows):
+        result.add '/'
+      else:
+        result.add '%'
+        result.add toHex(ord(c), 2)
+    else:
+      result.add '%'
+      result.add toHex(ord(c), 2)
 type
   LspClientObj[E] = object of RootObj
     lspEndpoint: E
